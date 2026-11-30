@@ -2874,6 +2874,24 @@ class TestUploadFolderMocked:
         assert deleted_files == {"file1.txt", "sub/file1.txt"}  # all the 'old' files
 
 
+@pytest.mark.transfer
+def test_upload_folder_preserves_ignore_patterns(tmp_path, mocker):
+    api = HfApi()
+    mocker.patch("huggingface_hub.hf_api.is_xet_available", return_value=False)
+    create_commit = mocker.patch.object(api, "create_commit")
+    (tmp_path / "metrics.json").write_text("{}")
+    (tmp_path / "weights.ckpt").write_text("checkpoint")
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "HEAD").write_text("ref: refs/heads/main")
+
+    patterns = ["*.ckpt", "wandb/**"]
+    for _ in range(2):
+        api.upload_folder(repo_id="repo_id", folder_path=tmp_path, ignore_patterns=patterns, token=False)
+        assert patterns == ["*.ckpt", "wandb/**"]
+        operations = create_commit.call_args.kwargs["operations"]
+        assert [operation.path_in_repo for operation in operations] == ["metrics.json"]
+
+
 @pytest.mark.skip(
     # See https://huggingface.slack.com/archives/C02EMARJ65P/p1772636713600769 for more details (private link)
     reason="Skipping git clone test on CI."
